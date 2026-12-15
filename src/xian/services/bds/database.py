@@ -1,4 +1,5 @@
 import json
+import asyncio
 import asyncpg
 
 from loguru import logger
@@ -17,11 +18,14 @@ def result_to_json(result):
 
 class DB:
 
-    batch = []
-
     def __init__(self, config: Config):
         self.cfg = config
         self.pool = None
+        # Queries queued for the current block, written by commit_batch_to_disk()
+        self.batch = []
+        # finalize_block() schedules commits without awaiting them, so while a node
+        # syncs several can be in flight at once. Run them one at a time, in order.
+        self._commit_lock = asyncio.Lock()
 
     async def init_pool(self):
         # Create a temporary connection to the default database to check/create the target database
@@ -72,15 +76,23 @@ class DB:
         self.batch.append((query, args))
 
     async def commit_batch_to_disk(self):
-        async with self.pool.acquire() as connection:
-            try:
-                for query, params in self.batch:
-                    await connection.execute(query, *params)
-            except Exception as e:
-                logger.exception(f'Error while executing SQL: {e}')
-                raise e
-            finally:
-                self.batch = []
+        # Take this block's queries before the first await. Queries queued while this
+        # commit runs belong to the next block and go into a fresh batch, so no query
+        # is executed by two overlapping commits or dropped when one of them finishes.
+        batch, self.batch = self.batch, []
+        if not batch:
+            return
+
+        async with self._commit_lock:
+            async with self.pool.acquire() as connection:
+                try:
+                    # One transaction per block: all of its rows are written or none
+                    async with connection.transaction():
+                        for query, params in batch:
+                            await connection.execute(query, *params)
+                except Exception as e:
+                    logger.exception(f'Error while executing SQL: {e}')
+                    raise e
 
     async def fetch(self, query: str, params: list = []):
         """
