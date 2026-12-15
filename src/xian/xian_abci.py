@@ -5,6 +5,7 @@ import gc
 import asyncio
 import signal
 
+from cachetools import TTLCache
 from loguru import logger
 from datetime import timedelta, datetime
 from abci.server import ABCIServer
@@ -73,6 +74,16 @@ class Xian:
             raise SystemExit()
 
         self.client = ContractingClient(storage_home=constants.STORAGE_HOME)
+        # Deterministic driver cache: the contracting driver keeps written values in a
+        # TTLCache (maxsize=1000, ttl=6h) that expires by wall-clock time. Contract code
+        # can mutate cached objects in place, so whether a value is still cached changes
+        # execution results. A syncing node replays blocks much faster than they were
+        # produced, so with a wall clock it keeps entries that the live network had
+        # already expired (first seen at block 930594). Expire by block time instead.
+        self.block_clock = 0.0
+        self.client.raw_driver.cache = TTLCache(
+            maxsize=1000, ttl=6 * 3600, timer=lambda: self.block_clock
+        )
         self.nonce_storage = NonceStorage(self.client)
         self.validator_handler = ValidatorHandler(self)
         self.tx_processor = TxProcessor(client=self.client)

@@ -25,6 +25,8 @@ from loguru import logger
 
 async def finalize_block(self, req) -> ResponseFinalizeBlock:
     nanos = get_nanotime_from_block_time(req.time)
+    # Driver cache expiry follows block time (see Xian.__init__)
+    self.block_clock = nanos / 1e9
     hash = convert_binary_to_hex(req.hash)
     block_datetime = convert_cometbft_time_to_datetime(nanos)
     height = req.height
