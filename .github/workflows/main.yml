@@ -10,7 +10,8 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Python 3.11.8 is available for Ubuntu 24.04 in actions/python-versions.
+    runs-on: ubuntu-24.04
 
     services:
       postgres:
