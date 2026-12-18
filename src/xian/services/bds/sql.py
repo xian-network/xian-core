@@ -81,6 +81,10 @@ def create_events():
     CREATE INDEX IF NOT EXISTS idx_signer ON events (signer);
     CREATE INDEX IF NOT EXISTS idx_caller ON events (caller);
 
+    -- PostGraphile orders event connections by id unless callers request time order.
+    CREATE INDEX IF NOT EXISTS idx_events_contract_event_id ON events (contract, event, id);
+    CREATE INDEX IF NOT EXISTS idx_events_contract_event_created ON events (contract, event, created DESC);
+
     -- Create or replace the function to filter events by data_indexed
     CREATE OR REPLACE FUNCTION public.filter_events_by_data_indexed(key TEXT, value TEXT)
     RETURNS SETOF events AS $$
@@ -136,6 +140,14 @@ def create_readonly_role():
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'readonly_user') THEN
             CREATE ROLE readonly_user WITH LOGIN PASSWORD 'readonly';
         END IF;
+
+        -- Also converge existing installations that granted direct write access.
+        REVOKE CREATE ON SCHEMA public FROM readonly_user;
+        REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM readonly_user;
+        REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM readonly_user;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM readonly_user;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM readonly_user;
+        ALTER ROLE readonly_user SET default_transaction_read_only = on;
 
         -- Grant read-only permissions
         GRANT CONNECT ON DATABASE xian TO readonly_user;

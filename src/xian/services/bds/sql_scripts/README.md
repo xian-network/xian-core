@@ -28,4 +28,19 @@ When adding new SQL scripts to this folder:
 1. Create a descriptive filename
 2. Add proper logging and error handling  
 3. Include a docstring explaining what the script does
-4. Update this README with usage instructions 
+4. Update this README with usage instructions
+
+### Online upgrade for event queries
+
+For a populated database, run the following command from this directory
+before restarting BDS. New databases get the same indexes at initialization.
+
+```sh
+psql -X -U postgres -d xian -f index_event_queries.sql
+```
+
+The script builds indexes concurrently, so run it outside a transaction.
+Check that both indexes are valid if an earlier build was interrupted.
+BDS initialization also resets direct grants for the dedicated
+`readonly_user` role to SELECT and enables read-only transactions by default.
+Reconnect PostGraphile after initialization so its pool picks up the setting.

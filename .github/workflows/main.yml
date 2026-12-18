@@ -10,7 +10,8 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Python 3.11.8 is available for Ubuntu 24.04 in actions/python-versions.
+    runs-on: ubuntu-24.04
 
     services:
       postgres:
@@ -48,6 +49,8 @@ jobs:
     - name: Activate virtual environment and install dependencies
       run: |
         source xian_venv/bin/activate
+        # Match the mainnet image. xian-py is unavailable on PyPI.
+        pip install "xian-py @ git+https://github.com/xian-network/xian-py.git@2acfcfaaf771354d4f387e89aa26f94e790f81fe"
         pip install -e xian-contracting/ -e .
         pip install pytest  # Install pytest explicitly
 
